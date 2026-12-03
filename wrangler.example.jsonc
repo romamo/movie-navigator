@@ -1,0 +1,21 @@
+// Copy next to your data as wrangler.jsonc and fill in; paths are relative to that file
+{
+  "name": "movie-navigator",
+  "account_id": "<your Cloudflare account id>",
+  "main": "../movie-navigator/worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "kv_namespaces": [
+    { "binding": "SKIP", "id": "<id from: wrangler kv namespace create movie-navigator-skip>" }
+  ],
+  "vars": {
+    // the Cloudflare Access application in front of the site
+    "ACCESS_TEAM_DOMAIN": "<team>.cloudflareaccess.com",
+    "ACCESS_AUD": "<the application's audience tag>"
+  }
+}

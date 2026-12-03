@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Навигатор фильмов</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=PT+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a cinema programme board, quick to scan, no decoration beyond the grid
+   IDEA: the wall timetable in a cinema lobby: rows of years, columns of genres, one title per slot
+   PICTURE: the year x genre board itself, heat-tinted by rating, filling the first screen
+   COLOUR and TYPE: screen red band, white board, ink near-black, gold heat for the best; Oswald + PT Sans
+   LAYOUT: red title band with filters, then the board with sticky year column and genre header; slot opens a list, a title opens its card */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141011);--ink:light-dark(#1b1416,#f2ece9);--mute:light-dark(#6d6265,#a89c9f);
+--red:light-dark(#a3122a,#7d0f22);--line:light-dark(#ece6e7,#2c2426);--cell:light-dark(#fbf9f9,#1c1719);--heat:light-dark(255 196 0,255 190 40);--seen:light-dark(#efeaeb,#262022)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "PT Sans",system-ui,sans-serif;overflow-x:clip}
+.top{background:var(--red);color:#fff;padding:20px max(3vw,14px) 14px}
+h1{font:600 clamp(30px,4vw,44px)/1.05 Oswald,Impact,sans-serif;margin:0 0 4px;text-wrap:balance}
+.sum{opacity:.85;font-size:15px;margin:0 0 14px}
+.filters{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end}
+.filters label{display:flex;flex-direction:column;font-size:13px;gap:3px;opacity:.95}
+.filters select,.filters input[type=number],.filters input[type=search]{font:16px "PT Sans",sans-serif;height:40px;border-radius:8px;border:0;padding:0 10px;background:#fff;color:#1b1416}
+.filters input[type=number]{width:86px}.filters input[type=search]{width:180px}
+.chk{flex-direction:row!important;align-items:center;gap:8px!important;height:40px;font-size:15px!important}
+.chk input{width:20px;height:20px;accent-color:#ffc400}
+:focus-visible{outline:3px solid #ffc400;outline-offset:2px}
+.genres{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.genres button{font:14px "PT Sans",sans-serif;border:1px solid #ffffff66;background:transparent;color:#fff;border-radius:99px;padding:6px 12px;min-height:34px;cursor:pointer}
+.genres button[aria-pressed=true]{background:#fff;color:var(--red);border-color:#fff}
+.board{overflow:auto;max-height:calc(100vh - 40px);border-top:1px solid var(--line)}
+table{border-collapse:separate;border-spacing:0;font-size:13.5px}
+th{position:sticky;top:0;z-index:2;background:var(--bg);font:500 14px Oswald,sans-serif;padding:8px 6px;border-bottom:2px solid var(--ink);text-align:left;white-space:nowrap}
+th:first-child,td.y{position:sticky;left:0;z-index:3;background:var(--bg)}
+td.y{z-index:1;font:600 15px Oswald,sans-serif;padding:0 10px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+td.c{width:148px;min-width:148px;max-width:148px;height:62px;padding:0;border-bottom:1px solid var(--line);border-right:1px solid var(--line);vertical-align:top}
+td.c button{all:unset;box-sizing:border-box;display:block;width:100%;height:100%;padding:6px 7px;cursor:pointer;background:rgb(var(--heat)/var(--h,0))}
+td.c button:hover{outline:2px solid var(--red);outline-offset:-2px}
+td.c button.seen{background:var(--seen);color:var(--mute)}
+td.c .m{display:flex;align-items:center;margin-top:2px}.n{margin-left:auto;padding:0 6px;border-radius:99px;background:var(--ink);color:var(--bg);font-size:11.5px;font-weight:700;line-height:17px}td.c button.seen .n{background:var(--mute)}
+.t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:700;line-height:1.2}
+.fl{font-size:14px;margin-right:4px}.fl.old{font-size:10.5px;font-weight:700;border:1px solid currentColor;border-radius:3px;padding:0 3px;vertical-align:1px}
+.m{color:var(--mute);font-size:12.5px;font-variant-numeric:tabular-nums}td.c .m{white-space:nowrap}
+.empty{color:var(--line)}
+.note{padding:10px max(3vw,14px);color:var(--mute);font-size:14px}
+dialog{border:0;border-radius:14px;padding:0;width:min(640px,94vw);max-height:92vh;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}
+dialog::backdrop{background:#0008}
+.dh{position:sticky;top:0;z-index:1;background:var(--red);color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.dh h2{font:600 22px Oswald,sans-serif;margin:0}
+.dh button{font:16px "PT Sans";border:0;background:#fff;color:var(--red);border-radius:8px;min-width:44px;height:40px;cursor:pointer}
+ol{margin:0;padding:8px 18px 16px 44px}
+li{padding:8px 0;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start}
+li::marker{color:var(--mute)}
+.th{flex:none;width:46px;height:69px;border-radius:4px;object-fit:cover;background:var(--seen)}
+.open{all:unset;cursor:pointer;color:var(--ink);font-weight:700;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.open:hover{color:var(--red);text-decoration-color:currentColor}li.seen .open{color:var(--mute)}
+.skip,.btn{font:14px "PT Sans",sans-serif;border:1px solid var(--line);background:var(--cell);color:var(--ink);border-radius:8px;min-height:36px;padding:4px 10px;margin-top:6px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.skip:hover,.btn:hover{border-color:var(--red);color:var(--red)}
+.undo{margin:10px 18px 0;padding:8px 10px;background:var(--seen);border-radius:8px;font-size:14px}.undo button{margin:0 0 0 8px}
+.back{margin:10px 18px 0}
+.skipall{font:15px "PT Sans",sans-serif;height:40px;border-radius:8px;border:1px solid #ffffff99;background:transparent;color:#fff;padding:0 12px;cursor:pointer}
+.mine{display:inline-block;background:var(--red);color:#fff;border-radius:4px;padding:0 5px;font-size:12px;margin-left:6px}
+.card{padding:16px 18px 20px}
+.card .head{display:grid;grid-template-columns:150px 1fr;gap:16px}
+.po{width:150px;aspect-ratio:2/3;border-radius:8px;object-fit:cover;background:var(--seen)}
+.card .m{margin:0 0 4px;font-size:14px}
+.sl{font-style:italic;margin:8px 0 0}
+.desc{margin:14px 0 8px;line-height:1.5}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.tr{margin-top:14px;aspect-ratio:16/9;width:100%;border:0;border-radius:8px;background:#000}
+.ph{color:var(--mute)}
+@media(max-width:600px){td.c{width:118px;min-width:118px;max-width:118px}.filters input[type=search]{width:100%}.filters label{flex:1 1 40%}.card .head{grid-template-columns:110px 1fr}.po{width:110px}}
+@media(prefers-reduced-motion:no-preference){td.c button{transition:background .15s}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Что посмотреть: лучший фильм года и жанра</h1>
+  <p class="sum" id="sum">Загружаю фильмы…</p>
+  <form class="filters" id="f">
+    <label>Рейтинг КП от<input type="number" id="minKp" min="0" max="10" step="0.1" value="7"></label>
+    <label>Оценок КП от<select id="minVotes"><option>10000</option><option selected>25000</option><option>50000</option><option>100000</option><option>250000</option><option>500000</option></select></label>
+    <label>Лучший по<select id="rank"><option value="mix" selected>взвешенный рейтинг КП</option><option value="kp">рейтинг КП</option><option value="im">рейтинг IMDb</option><option value="kv">популярность</option></select></label>
+    <label>Страна<select id="country"></select></label>
+    <label>Длительность<select id="len"><option value="0">любая</option><option value="90">до 1,5 ч</option><option value="120">до 2 ч</option><option value="150">до 2,5 ч</option></select></label>
+    <label>Годы с<input type="number" id="yFrom" min="1900" max="2030" value="1960"></label>
+    <label>по<input type="number" id="yTo" min="1900" max="2030" value="2026"></label>
+    <label>Строки<select id="rows"><option value="year">по годам</option><option value="dec">по десятилетиям</option></select></label>
+    <label>Поиск<input type="search" id="q" placeholder="название"></label>
+    <label class="chk"><input type="checkbox" id="hideSeen" checked>Скрыть просмотренное</label>
+    <label class="chk"><input type="checkbox" id="cartoons">Мультфильмы</label>
+    <button type="button" class="skipall" id="skipList">Не хочу смотреть: 0</button>
+  </form>
+  <div class="genres" id="genres" aria-label="Жанры в таблице"></div>
+</header>
+<div class="board" id="board"></div>
+<p class="note">Ячейка: лучший фильм, который проходит фильтры; число справа — сколько всего фильмов в ячейке под фильтры; нажмите, чтобы увидеть десятку, а название в десятке открывает карточку фильма. Взвешенный рейтинг тянет рейтинг фильма с малым числом оценок к среднему 7,0. Данные: poiskkino.dev, отметки просмотра из профиля Кинопоиска.</p>
+<dialog id="dlg"><div class="dh"><h2 id="dt"></h2><button id="dx" aria-label="Закрыть">✕</button></div><div id="du"></div><div id="dl"></div></dialog>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => n >= 1e6 ? (n/1e6).toFixed(1).replace('.', ',') + ' млн' : n >= 1e3 ? Math.round(n/1e3) + ' тыс' : String(n);
+const OURS = new Set(['Россия', 'СССР']);
+const ISO = {"США": "US", "Россия": "RU", "Великобритания": "GB", "Франция": "FR", "Казахстан": "KZ", "Германия": "DE", "Корея Южная": "KR", "Канада": "CA", "Италия": "IT", "Испания": "ES", "Китай": "CN", "Австралия": "AU", "Гонконг": "HK", "Япония": "JP", "Дания": "DK", "Швеция": "SE", "Ирландия": "IE", "Индия": "IN", "Норвегия": "NO", "Нидерланды": "NL", "Бельгия": "BE", "Чехия": "CZ", "Новая Зеландия": "NZ", "Украина": "UA", "Польша": "PL", "Мексика": "MX", "Беларусь": "BY", "Кыргызстан": "KG", "Германия (ФРГ)": "DE", "Аргентина": "AR", "Венгрия": "HU", "Турция": "TR", "ЮАР": "ZA", "Швейцария": "CH", "Бразилия": "BR", "Таиланд": "TH", "Австрия": "AT", "Финляндия": "FI", "Словакия": "SK", "Сербия": "RS", "Узбекистан": "UZ", "Румыния": "RO", "Иран": "IR", "Тайвань": "TW", "Индонезия": "ID", "Болгария": "BG", "Эстония": "EE", "Малайзия": "MY", "Армения": "AM", "Чили": "CL", "Пакистан": "PK", "Колумбия": "CO", "Исландия": "IS", "Люксембург": "LU", "Саудовская Аравия": "SA", "Греция": "GR", "Корея Северная": "KP", "Израиль": "IL", "Ливан": "LB", "Кения": "KE", "Литва": "LT", "ОАЭ": "AE", "Сингапур": "SG", "Азербайджан": "AZ", "Перу": "PE", "Филиппины": "PH", "Латвия": "LV", "Хорватия": "HR", "Мальта": "MT", "Косово": "XK", "Маврикий": "MU", "Ямайка": "JM", "Куба": "CU", "Панама": "PA", "Ботсвана": "BW", "Вьетнам": "VN", "Лихтенштейн": "LI", "Марокко": "MA", "Иордания": "JO", "Багамы": "BS", "Словения": "SI", "Гватемала": "GT", "Алжир": "DZ", "Монако": "MC", "Бахрейн": "BH", "Остров Мэн": "IM", "Руанда": "RW", "Катар": "QA", "Коста-Рика": "CR", "Кипр": "CY", "Камбоджа": "KH", "Португалия": "PT", "Сенегал": "SN", "Ирак": "IQ", "Тунис": "TN", "Каймановы острова": "KY", "Бруней-Даруссалам": "BN", "Джибути": "DJ", "Мальдивы": "MV", "Грузия": "GE", "Пуэрто Рико": "PR", "Эквадор": "EC", "Малави": "MW", "Папуа - Новая Гвинея": "PG", "Гана": "GH", "Египет": "EG", "Гамбия": "GM", "Таджикистан": "TJ", "Северная Македония": "MK", "Албания": "AL", "Молдова": "MD"};
+// states that no longer exist have no flag emoji: a short label instead
+const OLD = {'СССР': 'СССР', 'Германия (ГДР)': 'ГДР', 'Чехословакия': 'ЧССР', 'Югославия': 'СФРЮ', 'Югославия (ФР)': 'СРЮ', 'Сербия и Черногория': 'СЧГ'};
+const flag = c => ISO[c] ? '<span class="fl" title="' + esc(c) + '">' + String.fromCodePoint(...[...ISO[c]].map(ch => 0x1F1A5 + ch.charCodeAt(0))) + '</span>'
+  : '<span class="fl old" title="' + esc(c) + '">' + esc(OLD[c] || c) + '</span>';
+const flags = (cs, n) => cs.slice(0, n).map(flag).join('');
+const poster = (f, cls) => /^https:\/\//.test(f.p || '') ? '<img class="' + cls + '" src="' + esc(f.p) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<span class="' + cls + '"></span>';
+
+const HIDDEN = new Set(['документальный','концерт','короткометражка','музыка','мюзикл','детский','ток-шоу','реальное ТВ','игра','церемония','новости','для взрослых','фильм-нуар','вестерн','спорт','аниме','мультфильм']);
+const KEY = 'movie-nav-v1';
+const SHARDS = 64;
+let films = [], byId = new Map(), genres = [], on = new Set(), cells = new Map(), cur = null, card = null, undo = null, synced = false;
+const details = new Map();
+const SKIP = 'movie-nav-skip';
+let skip = new Map();
+try { skip = new Map(JSON.parse(localStorage.getItem(SKIP) || '[]')); } catch (e) {}
+const keepSkip = () => { try { localStorage.setItem(SKIP, JSON.stringify([...skip])); } catch (e) {} };
+
+const ids = ['minKp','minVotes','rank','country','len','yFrom','yTo','rows','q','hideSeen','cartoons'];
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({v: Object.fromEntries(ids.map(i => [i, $(i).type === 'checkbox' ? $(i).checked : $(i).value])), g: [...on]})); } catch (e) {} };
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } };
+
+const score = (f, rank) => rank === 'kp' ? f.kp : rank === 'im' ? f.im : rank === 'kv' ? f.kv : (f.kv * f.kp + 50000 * 7) / (f.kv + 50000);
+
+function filtered() {
+  const minKp = +$('minKp').value, minV = +$('minVotes').value, len = +$('len').value, c = $('country').value;
+  const y0 = +$('yFrom').value, y1 = +$('yTo').value, q = $('q').value.trim().toLowerCase();
+  const hide = $('hideSeen').checked, carts = $('cartoons').checked;
+  return films.filter(f => f.kp >= minKp && f.kv >= minV && f.y >= y0 && f.y <= y1
+    && !skip.has(f.id) && (!hide || !f.w) && (carts || f.t !== 'cartoon')
+    && (!len || (f.len && f.len <= len))
+    && (c === 'all' || (c === 'ours' ? f.c.some(x => OURS.has(x)) : c === 'foreign' ? !f.c.some(x => OURS.has(x)) : f.c.includes(c)))
+    && (!q || f.n.toLowerCase().includes(q) || f.en.toLowerCase().includes(q)));
+}
+
+function render() {
+  save();
+  const rank = $('rank').value, byDec = $('rows').value === 'dec';
+  const list = filtered();
+  const cols = genres.filter(g => on.has(g));
+  cells = new Map();
+  for (const f of list) {
+    const row = byDec ? Math.floor(f.y / 10) * 10 : f.y;
+    for (const g of f.g) if (on.has(g)) {
+      const k = row + '|' + g;
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(f);
+    }
+  }
+  for (const arr of cells.values()) arr.sort((a, b) => score(b, rank) - score(a, rank));
+  const rows = [...new Set(list.map(f => byDec ? Math.floor(f.y / 10) * 10 : f.y))].sort((a, b) => b - a);
+  const tops = [...cells.values()].map(a => a[0].kp), lo = Math.min(...tops, 10), hi = Math.max(...tops, 0);
+  const head = '<tr><th>' + (byDec ? 'Годы' : 'Год') + '</th>' + cols.map(g => '<th>' + esc(g) + '</th>').join('') + '</tr>';
+  const body = rows.map(r => '<tr><td class="y">' + (byDec ? r + 'е' : r) + '</td>' + cols.map(g => {
+    const arr = cells.get(r + '|' + g);
+    if (!arr) return '<td class="c"><span class="empty"></span></td>';
+    const f = arr[0], h = hi > lo ? ((f.kp - lo) / (hi - lo)) * 0.55 : 0.3;
+    return '<td class="c"><button class="' + (f.w ? 'seen' : '') + '" style="--h:' + h.toFixed(2) + '" data-k="' + esc(r + '|' + g) + '" title="' + esc(f.n + (f.en ? ' / ' + f.en : '')) + '">'
+      + '<span class="t">' + esc(f.n) + '</span><span class="m">' + flags(f.c, 1) + 'КП ' + f.kp.toFixed(1) + ' · ' + fmt(f.kv) + '<span class="n" title="Всего фильмов в ячейке">' + arr.length + '</span></span></button></td>';
+  }).join('') + '</tr>').join('');
+  $('board').innerHTML = rows.length ? '<table><thead>' + head + '</thead><tbody>' + body + '</tbody></table>' : '<p class="note">Под эти фильтры ничего не подходит.</p>';
+  const seen = films.filter(f => f.w).length;
+  $('skipList').textContent = 'Не хочу смотреть: ' + skip.size;
+  $('sum').textContent = 'В пуле ' + films.length.toLocaleString('ru') + ' фильмов, из них просмотрено ' + seen + (synced ? '' : '; отказы пока хранятся только в этом браузере') + '. Под фильтры подходит ' + list.length.toLocaleString('ru') + ', заполнено ячеек: ' + cells.size + '.';
+}
+
+const mine = f => f.my ? '<span class="mine">моя ' + +f.my + '</span>' : f.w ? '<span class="mine">смотрел</span>' : '';
+const skipBtn = f => '<button type="button" class="skip" data-id="' + +f.id + '">' + (skip.has(f.id) ? 'Вернуть' : 'Не хочу смотреть') + '</button>';
+const meta = f => (f.en ? esc(f.en) + ' · ' : '') + esc(f.y) + ' · КП ' + f.kp.toFixed(1) + ' (' + fmt(f.kv) + ')' + (f.im ? ' · IMDb ' + f.im.toFixed(1) : '') + (f.len ? ' · ' + +f.len + ' мин' : '');
+
+const item = f => '<li class="' + (f.w ? 'seen' : '') + '">' + poster(f, 'th') + '<div><button type="button" class="open" data-id="' + +f.id + '">' + esc(f.n) + '</button>' + mine(f)
+    + '<div class="m">' + meta(f) + '</div>'
+    + '<div class="m">' + flags(f.c, 5) + esc(f.c.slice(0, 3).join(', ')) + ' · ' + esc(f.g.join(', ')) + '</div>'
+    + skipBtn(f) + '</div></li>';
+
+function shard(id) {
+  const i = id % SHARDS;
+  if (!details.has(i)) details.set(i, fetch('details/' + String(i).padStart(2, '0') + '.json').then(r => { if (!r.ok) throw new Error('карточки: ' + r.status); return r.json(); }));
+  return details.get(i);
+}
+
+function drawCard() {
+  const f = byId.get(card);
+  $('dt').textContent = f.n;
+  $('du').innerHTML = cur ? '<button type="button" class="btn back" id="back">← К списку</button>' : '';
+  const kp = 'https://www.kinopoisk.ru/film/' + +f.id + '/';
+  const body = d => {
+    const yt = d.tr ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(d.tr) : 'https://www.youtube.com/results?search_query=' + encodeURIComponent(f.n + ' ' + f.y + ' трейлер');
+    return '<div class="card"><div class="head">' + poster(f, 'po') + '<div>'
+      + '<p class="m">' + meta(f) + (d.age != null ? ' · ' + +d.age + '+' : '') + '</p>'
+      + '<p class="m">' + flags(f.c, 5) + esc(f.c.join(', ')) + '</p>'
+      + '<p class="m">' + esc(f.g.join(', ')) + '</p>' + mine(f)
+      + (d.sl ? '<p class="sl">' + esc(d.sl) + '</p>' : '')
+      + '</div></div>'
+      + (d.wait ? '<p class="desc ph">Загружаю описание…</p>' : '<p class="desc">' + esc(d.d || d.sd || 'Описания нет.') + '</p>')
+      + (d.dir?.length ? '<p class="m">Режиссёр: ' + esc(d.dir.join(', ')) + '</p>' : '')
+      + (d.act?.length ? '<p class="m">В ролях: ' + esc(d.act.join(', ')) + '</p>' : '')
+      + '<div class="acts"><a class="btn" href="' + kp + '" target="_blank" rel="noopener">Кинопоиск</a>'
+      + '<a class="btn" href="' + yt + '" target="_blank" rel="noopener">Трейлер на YouTube</a>'
+      + '<a class="btn" href="' + kp + 'reviews/" target="_blank" rel="noopener">Рецензии</a>' + skipBtn(f) + '</div>'
+      + (d.tr ? '<iframe class="tr" src="https://www.youtube-nocookie.com/embed/' + encodeURIComponent(d.tr) + '" title="Трейлер" allow="encrypted-media; picture-in-picture; fullscreen" loading="lazy"></iframe>' : '')
+      + '</div>';
+  };
+  $('dl').innerHTML = body({wait: true});
+  const want = card;
+  shard(f.id).then(s => { if (card === want) $('dl').innerHTML = body(s[f.id] || {}); })
+    .catch(e => { if (card === want) $('dl').innerHTML = body({d: 'Не удалось загрузить карточку: ' + e.message}); });
+}
+
+function draw() {
+  if (card) return drawCard();
+  if (!cur) return;
+  const u = undo && skip.has(undo.id) ? undo : null;
+  $('du').innerHTML = u ? '<div class="undo">Скрыт «' + esc(u.n) + '»<button type="button" class="skip" data-id="' + +u.id + '">Вернуть</button></div>' : '';
+  if (cur === '*') {
+    const list = [...skip.keys()].map(id => byId.get(id)).filter(Boolean).sort((a, b) => b.y - a.y);
+    $('dt').textContent = 'Не хочу смотреть: ' + list.length;
+    $('du').innerHTML = '';
+    $('dl').innerHTML = '<ol>' + (list.length ? list.map(item).join('') : '<li>Пока пусто: нажмите «Не хочу смотреть» у фильма.</li>') + '</ol>';
+    return;
+  }
+  const arr = cells.get(cur) || [];
+  const [r, g] = cur.split('|');
+  $('dt').textContent = g + ', ' + ($('rows').value === 'dec' ? r + '-е' : r);
+  $('dl').innerHTML = '<ol>' + (arr.length ? arr.slice(0, 10).map(item).join('') : '<li>В этой ячейке больше ничего не осталось.</li>') + '</ol>';
+}
+
+function open(k) {
+  cur = k; card = null; undo = null; draw();
+  if (!$('dlg').open) $('dlg').showModal();
+}
+
+async function api(method, path, body) {
+  const r = await fetch('/api/skip' + path, {method, credentials: 'same-origin', headers: body ? {'content-type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
+  if (!r.ok) throw new Error(r.status === 401 ? 'нужно войти заново' : 'сервер ответил ' + r.status);
+  return r.json();
+}
+
+// the server's list is the source of truth; the browser copy is used only when the server cannot be reached
+async function pull() {
+  try {
+    const list = await api('GET', '');
+    skip = new Map(list.map(x => [x.id, {n: x.n, y: x.y, at: x.at}]));
+    synced = true; keepSkip();
+  } catch (e) { synced = false; }
+  if (films.length) { render(); draw(); }
+}
+
+async function toggle(id) {
+  const f = byId.get(id); if (!f) return;
+  const had = skip.has(id);
+  if (had) skip.delete(id); else { skip.set(id, {n: f.n, y: f.y, at: new Date().toISOString()}); if (!card) undo = f; }
+  keepSkip(); render(); draw();
+  if (!synced) return;
+  try { if (had) await api('DELETE', '/' + id); else await api('PUT', '/' + id, {n: f.n, y: f.y}); }
+  catch (e) { $('sum').textContent = 'Не удалось сохранить отказ: ' + e.message; }
+}
+
+function setup() {
+  const count = new Map(), cc = new Map();
+  for (const f of films) { for (const g of f.g) count.set(g, (count.get(g) || 0) + 1); for (const c of f.c) cc.set(c, (cc.get(c) || 0) + 1); }
+  genres = [...count.keys()].sort((a, b) => count.get(b) - count.get(a));
+  const countries = [...cc.keys()].sort((a, b) => cc.get(b) - cc.get(a)).slice(0, 30);
+  $('country').innerHTML = '<option value="all">все</option><option value="ours">Россия и СССР</option><option value="foreign">зарубежные</option>'
+    + countries.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+  const st = load();
+  on = new Set(st?.g?.length ? st.g.filter(g => count.has(g)) : genres.filter(g => !HIDDEN.has(g)));
+  if (st?.v) for (const i of ids) if (i in st.v && $(i)) { if ($(i).type === 'checkbox') $(i).checked = st.v[i]; else $(i).value = st.v[i]; }
+  const chips = () => { $('genres').innerHTML = genres.map(g => '<button type="button" aria-pressed="' + on.has(g) + '" data-g="' + esc(g) + '">' + esc(g) + '</button>').join(''); };
+  chips();
+  $('genres').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const g = b.dataset.g; on.has(g) ? on.delete(g) : on.add(g); chips(); render(); });
+  $('f').addEventListener('input', render);
+  $('f').addEventListener('submit', e => e.preventDefault());
+  $('board').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) open(b.dataset.k); });
+  $('dx').addEventListener('click', () => $('dlg').close());
+  $('dlg').addEventListener('close', () => { if (!$('dlg').open) { cur = null; card = null; undo = null; } });
+  $('dlg').addEventListener('click', e => {
+    if (e.target === $('dlg')) return $('dlg').close();
+    const s = e.target.closest('button.skip'); if (s) return toggle(+s.dataset.id);
+    const o = e.target.closest('button.open'); if (o) { card = +o.dataset.id; undo = null; draw(); $('dlg').scrollTop = 0; return; }
+    if (e.target.closest('#back')) { card = null; draw(); }
+  });
+  $('skipList').addEventListener('click', () => open('*'));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
+  render();
+}
+
+fetch('data.json').then(r => { if (!r.ok) throw new Error('data.json: ' + r.status); return r.json(); })
+  .then(d => { films = d.filter(f => f.y && f.g.length); byId = new Map(films.map(f => [f.id, f])); setup(); pull(); })
+  .catch(e => { $('sum').textContent = 'Не удалось загрузить данные: ' + e.message; });
+}
+</script>
+</body>
+</html>
